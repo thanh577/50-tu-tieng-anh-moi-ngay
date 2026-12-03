@@ -10,5 +10,5 @@ httpd = socketserver.TCPServer(("127.0.0.1", 0), Handler)
 PORT = httpd.server_address[1]
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 print(f"Running on http://127.0.0.1:{PORT}")
-webview.create_window("50 Từ Mỗi Ngày", url=f"http://127.0.0.1:{PORT}", width=1100, height=750)
+webview.create_window("Mỗi ngày một từ mới", url=f"http://127.0.0.1:{PORT}", width=1100, height=750)
 webview.start()

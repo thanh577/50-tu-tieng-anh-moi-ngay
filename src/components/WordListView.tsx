@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Check, RotateCcw, Search, Volume2, X } from 'lucide-react';
 import type { VocabWord } from '../data/vocabulary';
-import type { CardStatus } from './FlashcardView';
+import type { CardStatus, LanguageMode } from './FlashcardView';
 
 interface WordListViewProps {
+  language: LanguageMode;
   words: VocabWord[];
   progressMap: Record<string, CardStatus>;
   speechSupported: boolean;
@@ -15,6 +16,7 @@ interface WordListViewProps {
 type ListFilter = 'all' | 'unseen' | 'learning' | 'known';
 
 export function WordListView({
+  language,
   words,
   progressMap,
   speechSupported,
@@ -36,6 +38,7 @@ export function WordListView({
     if (!normalizedQuery) return true;
     return (
       item.word.toLowerCase().includes(normalizedQuery) ||
+      item.phonetic.toLowerCase().includes(normalizedQuery) ||
       item.meaning.toLowerCase().includes(normalizedQuery)
     );
   });
@@ -56,7 +59,11 @@ export function WordListView({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Tìm từ tiếng Anh hoặc nghĩa tiếng Việt..."
+                placeholder={
+                  language === 'zh'
+                    ? 'Tìm chữ Hán, Pinyin hoặc nghĩa tiếng Việt...'
+                    : 'Tìm từ tiếng Anh hoặc nghĩa tiếng Việt...'
+                }
                 aria-label="Tìm kiếm từ vựng"
                 className="w-full min-h-[42px] pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 focus:bg-white focus:border-sky-500 focus:outline-none"
               />
@@ -114,11 +121,17 @@ export function WordListView({
                         <button
                           type="button"
                           onClick={() => onStudyWord(item.id)}
-                          className="text-base font-semibold text-slate-900 hover:text-sky-700 transition-colors text-left"
+                          className={`font-semibold text-slate-900 hover:text-sky-700 transition-colors text-left ${
+                            language === 'zh' ? 'font-zh text-lg' : 'text-base'
+                          }`}
                         >
                           {item.word}
                         </button>
-                        <span className="font-mono-ipa text-xs text-slate-500">
+                        <span
+                          className={`text-xs text-slate-500 ${
+                            language === 'zh' ? '' : 'font-mono-ipa'
+                          }`}
+                        >
                           {item.phonetic}
                         </span>
                         <span className="text-xs text-slate-400">· {item.partOfSpeech}</span>

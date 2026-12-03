@@ -15,8 +15,10 @@ import type { VocabWord } from '../data/vocabulary';
 import { isVietnameseMeaningMatch } from '../utils/checkMeaning';
 
 export type CardStatus = 'known' | 'learning';
+export type LanguageMode = 'en' | 'zh';
 
 interface FlashcardViewProps {
+  language: LanguageMode;
   cards: VocabWord[];
   totalDeckCount: number;
   currentIndex: number;
@@ -42,6 +44,7 @@ type CheckFeedback =
   | { type: 'empty'; message: string };
 
 export function FlashcardView({
+  language,
   cards,
   totalDeckCount,
   currentIndex,
@@ -232,10 +235,20 @@ export function FlashcardView({
               className="flex-1 w-full flex flex-col items-center justify-between text-center cursor-pointer pt-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-sky-600 rounded-xl"
             >
               <div className="my-auto py-3 max-w-md mx-auto">
-                <h2 className="text-4xl sm:text-5xl font-bold tracking-tight text-slate-900 mb-3 break-words">
+                <h2
+                  className={`font-bold tracking-tight text-slate-900 mb-3 break-words ${
+                    language === 'zh'
+                      ? 'font-zh text-5xl sm:text-6xl'
+                      : 'text-4xl sm:text-5xl'
+                  }`}
+                >
                   {card.word}
                 </h2>
-                <p className="font-mono-ipa text-base sm:text-lg text-slate-500">
+                <p
+                  className={`text-base sm:text-lg text-slate-500 ${
+                    language === 'zh' ? 'font-medium' : 'font-mono-ipa'
+                  }`}
+                >
                   {card.phonetic}
                 </p>
                 {showHint && card.hint && (
@@ -255,18 +268,32 @@ export function FlashcardView({
           <div className="absolute inset-0 backface-hidden rotate-y-180 bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 flex flex-col">
             <div className="flex items-center justify-between gap-4">
               <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 min-w-0">
-                <span className="font-semibold text-slate-900 truncate">
+                <span
+                  className={`font-semibold text-slate-900 truncate ${
+                    language === 'zh' ? 'font-zh text-base' : ''
+                  }`}
+                >
                   {card.word}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono-ipa truncate">{card.phonetic}</span>
+                <span
+                  className={`truncate ${
+                    language === 'zh' ? '' : 'font-mono-ipa'
+                  }`}
+                >
+                  {card.phonetic}
+                </span>
               </div>
 
               {speechSupported && (
                 <button
                   type="button"
                   onClick={() => onSpeak(card.exampleEn)}
-                  aria-label="Nghe câu ví dụ tiếng Anh"
+                  aria-label={
+                    language === 'zh'
+                      ? 'Nghe câu ví dụ tiếng Trung'
+                      : 'Nghe câu ví dụ tiếng Anh'
+                  }
                   className="min-h-[40px] px-3 py-1.5 inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-slate-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
                 >
                   <Volume2 className="w-4 h-4" />
@@ -290,7 +317,11 @@ export function FlashcardView({
                 </h3>
 
                 <div className="pt-4 border-t border-slate-100 space-y-1.5">
-                  <p className="text-sm sm:text-base font-medium text-slate-800 leading-relaxed">
+                  <p
+                    className={`text-sm sm:text-base font-medium text-slate-800 leading-relaxed ${
+                      language === 'zh' ? 'font-zh' : ''
+                    }`}
+                  >
                     {card.exampleEn}
                   </p>
                   <p className="text-sm text-slate-500 leading-relaxed">

@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RotateCcw, Shuffle } from 'lucide-react';
-import { FlashcardView, type CardStatus } from './components/FlashcardView';
+import {
+  FlashcardView,
+  type CardStatus,
+  type LanguageMode,
+} from './components/FlashcardView';
 import { WordListView } from './components/WordListView';
+import { CHINESE_VOCABULARY_BY_DAY } from './data/chineseVocabulary';
 import { DAY_DECKS, VOCABULARY_BY_DAY, type VocabWord } from './data/vocabulary';
 
 type ViewMode = 'study' | 'list';
@@ -9,6 +14,7 @@ type StudyFilter = 'all' | 'unseen' | 'learning' | 'known';
 
 const STORAGE_KEY = 'daily-50-vocab-progress-v1';
 const DAY_STORAGE_KEY = 'daily-50-vocab-selected-day-v1';
+const LANG_STORAGE_KEY = 'daily-50-vocab-language-v1';
 
 function loadSavedProgress(): Record<string, CardStatus> {
   try {
@@ -32,6 +38,15 @@ function loadSavedDay(): number {
   }
 }
 
+function loadSavedLanguage(): LanguageMode {
+  try {
+    const raw = localStorage.getItem(LANG_STORAGE_KEY);
+    return raw === 'zh' ? 'zh' : 'en';
+  } catch {
+    return 'en';
+  }
+}
+
 function shuffleArray<T>(items: T[]): T[] {
   const copy = [...items];
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -41,21 +56,24 @@ function shuffleArray<T>(items: T[]): T[] {
   return copy;
 }
 
-function createInitialShuffledOrder(): Record<number, string[]> {
-  const orderMap: Record<number, string[]> = {};
+function createInitialShuffledOrder(): Record<string, string[]> {
+  const orderMap: Record<string, string[]> = {};
   for (const deck of DAY_DECKS) {
-    const words = VOCABULARY_BY_DAY[deck.day] ?? [];
-    orderMap[deck.day] = shuffleArray(words.map((w) => w.id));
+    const enWords = VOCABULARY_BY_DAY[deck.day] ?? [];
+    orderMap[`en-${deck.day}`] = shuffleArray(enWords.map((w) => w.id));
+    const zhWords = CHINESE_VOCABULARY_BY_DAY[deck.day] ?? [];
+    orderMap[`zh-${deck.day}`] = shuffleArray(zhWords.map((w) => w.id));
   }
   return orderMap;
 }
 
 export default function App() {
+  const [language, setLanguage] = useState<LanguageMode>(loadSavedLanguage);
   const [selectedDay, setSelectedDay] = useState<number>(loadSavedDay);
   const [viewMode, setViewMode] = useState<ViewMode>('study');
   const [studyFilter, setStudyFilter] = useState<StudyFilter>('all');
   const [progressMap, setProgressMap] = useState<Record<string, CardStatus>>(loadSavedProgress);
-  const [shuffledOrderByDay, setShuffledOrderByDay] = useState<Record<number, string[]>>(
+  const [shuffledOrderByDeck, setShuffledOrderByDeck] = useState<Record<string, string[]>>(
     createInitialShuffledOrder
   );
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -82,13 +100,25 @@ export default function App() {
     }
   }, [selectedDay]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, language);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [language]);
+
+  const activeVocabularyByDay =
+    language === 'zh' ? CHINESE_VOCABULARY_BY_DAY : VOCABULARY_BY_DAY;
+  const activeDeckKey = `${language}-${selectedDay}`;
+
   const currentDeckWords = useMemo(
-    () => VOCABULARY_BY_DAY[selectedDay] ?? VOCABULARY_BY_DAY[1],
-    [selectedDay]
+    () => activeVocabularyByDay[selectedDay] ?? activeVocabularyByDay[1],
+    [activeVocabularyByDay, selectedDay]
   );
 
   const orderedStudyWords = useMemo(() => {
-    const order = shuffledOrderByDay[selectedDay];
+    const order = shuffledOrderByDeck[activeDeckKey];
     if (!order || order.length !== currentDeckWords.length) {
       return currentDeckWords;
     }
@@ -96,11 +126,32 @@ export default function App() {
     return order
       .map((id) => byId.get(id))
       .filter((w): w is VocabWord => Boolean(w));
-  }, [currentDeckWords, selectedDay, shuffledOrderByDay]);
+  }, [activeDeckKey, currentDeckWords, shuffledOrderByDeck]);
 
   const alphabeticalDeckWords = useMemo(
-    () => [...currentDeckWords].sort((a, b) => a.word.localeCompare(b.word)),
-    [currentDeckWords]
+    () =>
+      [...currentDeckWords].sort((a, b) =>
+        language === 'zh'
+          ? a.phonetic.localeCompare(b.phonetic)
+          : a.word.localeCompare(b.word)
+      ),
+    [currentDeckWords, language]
+  );
+
+  const englishTotalKnown = useMemo(
+    () =>
+      Object.values(VOCABULARY_BY_DAY)
+        .flat()
+        .filter((w) => progressMap[w.id] === 'known').length,
+    [progressMap]
+  );
+
+  const chineseTotalKnown = useMemo(
+    () =>
+      Object.values(CHINESE_VOCABULARY_BY_DAY)
+        .flat()
+        .filter((w) => progressMap[w.id] === 'known').length,
+    [progressMap]
   );
 
   const currentDeckInfo = useMemo(
@@ -131,6 +182,16 @@ export default function App() {
       return true;
     });
   }, [justCheckedId, orderedStudyWords, progressMap, studyFilter]);
+
+  const handleSelectLanguage = (nextLang: LanguageMode) => {
+    if (nextLang === language) return;
+    setLanguage(nextLang);
+    setStudyFilter('all');
+    setJustCheckedId(null);
+    setCurrentIndex(0);
+    setIsFlipped(false);
+    setConfirmReset(false);
+  };
 
   const handleSelectDay = (day: number) => {
     setSelectedDay(day);
@@ -230,25 +291,25 @@ export default function App() {
       try {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'en-US';
-        utterance.rate = 0.92;
+        utterance.lang = language === 'zh' ? 'zh-CN' : 'en-US';
+        utterance.rate = language === 'zh' ? 0.88 : 0.92;
         window.speechSynthesis.speak(utterance);
       } catch {
         // Gracefully ignore speech errors
       }
     },
-    [speechSupported]
+    [language, speechSupported]
   );
 
   const handleReshuffle = useCallback(() => {
-    setShuffledOrderByDay((prev) => ({
+    setShuffledOrderByDeck((prev) => ({
       ...prev,
-      [selectedDay]: shuffleArray(currentDeckWords.map((w) => w.id)),
+      [activeDeckKey]: shuffleArray(currentDeckWords.map((w) => w.id)),
     }));
     setJustCheckedId(null);
     setCurrentIndex(0);
     setIsFlipped(false);
-  }, [currentDeckWords, selectedDay]);
+  }, [activeDeckKey, currentDeckWords]);
 
   const handleResetDay = () => {
     if (!confirmReset) {
@@ -262,9 +323,9 @@ export default function App() {
       }
       return next;
     });
-    setShuffledOrderByDay((prev) => ({
+    setShuffledOrderByDeck((prev) => ({
       ...prev,
-      [selectedDay]: shuffleArray(currentDeckWords.map((w) => w.id)),
+      [activeDeckKey]: shuffleArray(currentDeckWords.map((w) => w.id)),
     }));
     setJustCheckedId(null);
     setCurrentIndex(0);
@@ -320,7 +381,7 @@ export default function App() {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3 sm:gap-8">
           {/* Zone 1: Wordmark */}
           <span className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
-            50 Từ Mỗi Ngày
+            Mỗi ngày một từ mới
           </span>
 
           {/* Zone 2: Primary Navigation Links */}
@@ -384,15 +445,41 @@ export default function App() {
 
       {/* Main Content */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-10">
-        {/* Topic Selector & Daily 50-Word Progress Header */}
+        {/* Language Tabs + Topic Selector & Daily 50-Word Progress Header */}
         <section className="max-w-3xl mx-auto mb-7 space-y-5">
+          {/* Language Tabs: Tiếng Anh | Tiếng Trung */}
+          <div className="flex items-center gap-1.5 p-1 bg-slate-200/70 rounded-xl max-w-md mx-auto">
+            <button
+              type="button"
+              onClick={() => handleSelectLanguage('en')}
+              className={`flex-1 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap tabular-nums ${
+                language === 'en'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tiếng Anh ({englishTotalKnown}/350)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectLanguage('zh')}
+              className={`flex-1 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap tabular-nums ${
+                language === 'zh'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Tiếng Trung ({chineseTotalKnown}/350)
+            </button>
+          </div>
+
           <div>
             <p className="text-xs font-medium text-slate-500 mb-2">
-              Chọn chủ đề tập trung (50 từ / chủ đề)
+              Chọn chủ đề tập trung ({language === 'zh' ? 'Tiếng Trung' : 'Tiếng Anh'} · 50 từ / chủ đề)
             </p>
             <div className="flex flex-wrap gap-2">
               {DAY_DECKS.map((deck) => {
-                const dayWords = VOCABULARY_BY_DAY[deck.day] ?? [];
+                const dayWords = activeVocabularyByDay[deck.day] ?? [];
                 const dayDone = dayWords.filter(
                   (w) => progressMap[w.id] === 'known'
                 ).length;
@@ -423,7 +510,7 @@ export default function App() {
           <div className="max-w-xl mx-auto space-y-4 pt-1">
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
-                Chủ đề: {currentDeckInfo.topic}
+                {language === 'zh' ? 'Tiếng Trung' : 'Tiếng Anh'} · {currentDeckInfo.topic}
               </h1>
               <p className="mt-1 text-xs sm:text-sm text-slate-600">
                 {currentDeckInfo.description}
@@ -494,6 +581,7 @@ export default function App() {
         {/* Active View */}
         {viewMode === 'study' ? (
           <FlashcardView
+            language={language}
             cards={filteredStudyCards}
             totalDeckCount={currentDeckWords.length}
             currentIndex={currentIndex}
@@ -518,6 +606,7 @@ export default function App() {
           />
         ) : (
           <WordListView
+            language={language}
             words={alphabeticalDeckWords}
             progressMap={progressMap}
             speechSupported={speechSupported}

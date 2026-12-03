@@ -10,6 +10,10 @@
   .font-mono-ipa {
     font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
   }
+
+  .font-zh {
+    font-family: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Plus Jakarta Sans', sans-serif;
+  }
 }
 
 /* 3D Flashcard flip utilities */
