@@ -1,0 +1,25 @@
+name: Build Windows EXE
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --legacy-peer-deps
+      - run: npm run build
+      - run: pip install pywebview pyinstaller pillow
+      - run: python -c "from PIL import Image; im=Image.open('logos/main_logo.png'); im.save('logos/main_logo.ico', sizes=[(256,256),(128,128),(64,64),(48,48),(32,32),(16,16)])"
+      - run: pyinstaller --onefile --windowed --name "50TuMoiNgay" --icon "logos/main_logo.ico" --add-data "dist;dist" app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 50TuMoiNgay-Windows
+          path: dist/50TuMoiNgay.exe
